@@ -22,5 +22,5 @@ jobs:
           pip install ./backend pytest
 
       - name:
-        run: python -m pytest tests/test_user.py -v
+        run: python -m pytest /backend/tests/test_user.py -v
 

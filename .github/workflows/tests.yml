@@ -22,4 +22,4 @@ jobs:
           pip install ./backend pytest
 
       - name: Run All Tests
-        run: python -m pytest tests/ -v
+        run: python -m pytest backend/tests/ -v

@@ -9,7 +9,7 @@ on:
 
 jobs:
   cd:
-    run-os: ubuntu-lates
+    run-on: ubuntu-lates
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
 
     steps:
