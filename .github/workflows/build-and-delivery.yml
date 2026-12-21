@@ -13,6 +13,9 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+    
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
@@ -22,6 +25,7 @@ jobs:
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v6
         with:
+          context: ./backend
           push: true
           tags: ${{ vars.DOCKERHUB_USERNAME }}/my-app:latest
 
