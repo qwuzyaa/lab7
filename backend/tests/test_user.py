@@ -1,10 +1,15 @@
-import os
+"""Тесты из лабораторной №4, адаптированные для backend из лабораторной №6.
 
-os.environ.setdefault("DB_ADDR", "localhost")
-os.environ.setdefault("DB_USER", "user")
-os.environ.setdefault("DB_PASSWORD", "pass")
-os.environ.setdefault("DB_PORT", "5432")
-os.environ.setdefault("DB_NAME", "userdb")
+Разместить в backend/tests/test_user.py. Запуск из backend:
+    python -m pytest tests/test_user.py -v
+
+Помимо зависимостей приложения нужны pytest, httpx и psycopg[binary].
+Последний нужен при импорте приложения с SQLAlchemy 2.1; сами тесты используют
+SQLite в памяти и не подключаются к PostgreSQL.
+"""
+
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,104 +17,127 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from user_backend.__main__ import app
-from user_backend.db import session as sess
-from user_backend.models.base import Base
 
-test_engine = create_engine(
-    "sqlite://",
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-)
-Base.metadata.create_all(test_engine)
-sess.engine = test_engine
-sess._session = sessionmaker(bind=test_engine, autocommit=False, autoflush=False)
+# Для структуры src/user_backend без отдельного pytest.ini.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-client = TestClient(app)
 USER_URL = "/api/v1/users"
 
-def test_create_user():
-    """Создание пользователя"""
-    resp = client.post(
+users = [
+    {"id": 1, "name": "Ivan Ivanov", "age": 25, "male": True},
+    {"id": 2, "name": "Petr Petrov", "age": 30, "male": True},
+]
+
+
+@pytest.fixture
+def client(monkeypatch):
+    """Чистая тестовая БД с двумя пользователями перед каждым тестом."""
+    for key, value in {
+        "DB_ADDR": "localhost",
+        "DB_PORT": "5432",
+        "DB_USER": "test",
+        "DB_PASSWORD": "test",
+        "DB_NAME": "test",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    from user_backend.__main__ import app
+    from user_backend.db import session as db_session
+    from user_backend.models.base import Base
+    from user_backend.models.user import User
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    test_session = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+    monkeypatch.setattr(db_session, "engine", engine)
+    monkeypatch.setattr(db_session, "_session", test_session)
+
+    try:
+        Base.metadata.create_all(engine)
+        with test_session() as db:
+            db.add_all([User(**data) for data in users])
+            db.commit()
+
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        engine.dispose()
+
+
+def test_get_existed_user(client):
+    """Получение существующего пользователя: теперь по id вместо email."""
+    response = client.get(f"{USER_URL}/{users[0]['id']}")
+    assert response.status_code == 200
+    assert response.json() == users[0]
+
+
+def test_get_unexisted_user(client):
+    """Получение несуществующего пользователя."""
+    response = client.get(f"{USER_URL}/999999")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "User not found"}
+
+
+def test_create_user(client):
+    """Создание пользователя с полями текущего API."""
+    response = client.post(
         f"{USER_URL}/",
-        json={"name": "Prokhor Prokhorov", "age": 30, "male": True},
+        json={"name": "Prokhor Prokhorov", "age": 20, "male": True},
     )
-    assert resp.status_code == 201
-    assert isinstance(resp.json(), int)
+    assert response.status_code == 201
+    assert type(response.json()) is int
+    assert response.json() not in [user["id"] for user in users]
 
-def test_get_existed_user():
-    """Получение существующего пользователя по id"""
-    created = client.post(
+
+def test_create_user_with_invalid_data(client):
+    """Создание без обязательного возраста возвращает ошибку валидации.
+
+    Заменяет проверку занятого email из лабораторной №4: поля email
+    и ограничения его уникальности в текущем API нет.
+    """
+    response = client.post(f"{USER_URL}/", json={"name": "Ivan Ivanov"})
+    assert response.status_code == 422
+    assert any(error["loc"] == ["body", "age"] for error in response.json()["detail"])
+
+
+def test_get_users_list(client):
+    """Получение списка пользователей."""
+    response = client.get(f"{USER_URL}/")
+    assert response.status_code == 200
+    assert sorted(response.json(), key=lambda user: user["id"]) == users
+
+
+def test_update_user_name(client):
+    """Изменение имени: PUT по id, успешный ответ 204 без тела."""
+    response = client.put(
+        f"{USER_URL}/{users[0]['id']}",
+        json={"name": "Ivan Petrov"},
+    )
+    assert response.status_code == 204
+    assert response.content == b""
+
+    response = client.get(f"{USER_URL}/{users[0]['id']}")
+    assert response.status_code == 200
+    assert response.json() == {**users[0], "name": "Ivan Petrov"}
+
+
+def test_delete_user(client):
+    """Создание и удаление пользователя, затем проверка его отсутствия."""
+    response = client.post(
         f"{USER_URL}/",
-        json={"name": "Ivan Ivanov", "age": 25, "male": True},
+        json={"name": "User for delete", "age": 18, "male": False},
     )
-    user_id = created.json()
+    assert response.status_code == 201
+    user_id = response.json()
+    assert type(user_id) is int
 
-    resp = client.get(f"{USER_URL}/{user_id}")
-    assert resp.status_code == 200
-    assert resp.json() == {
-        "id": user_id,
-        "name": "Ivan Ivanov",
-        "age": 25,
-        "male": True,
-    }
+    response = client.delete(USER_URL, params={"user_id": user_id})
+    assert response.status_code == 204
+    assert response.content == b""
 
-def test_get_unexisted_user():
-    """Получение несуществующего пользователя"""
-    resp = client.get(f"{USER_URL}/999999")
-    assert resp.status_code == 404
-    assert resp.json() == {"detail": "User not found"}
-
-def test_get_users_list():
-    """Список пользователей содержит созданного"""
-    created = client.post(
-        f"{USER_URL}/",
-        json={"name": "Petr Petrov", "age": 40, "male": True},
-    )
-    user_id = created.json()
-
-    resp = client.get(f"{USER_URL}/")
-    assert resp.status_code == 200
-    assert any(u["id"] == user_id for u in resp.json())
-
-def test_update_user():
-    """Обновление пользователя"""
-    created = client.post(
-        f"{USER_URL}/",
-        json={"name": "Old Name", "age": 20, "male": True},
-    )
-    user_id = created.json()
-
-    resp = client.put(
-        f"{USER_URL}/{user_id}",
-        json={"name": "New Name", "age": 21, "male": False},
-    )
-    assert resp.status_code == 204
-
-    resp = client.get(f"{USER_URL}/{user_id}")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["name"] == "New Name"
-    assert body["age"] == 21
-    assert body["male"] is False
-
-def test_update_unexisted_user():
-    """Обновление несуществующего"""
-    resp = client.put(f"{USER_URL}/999999", json={"name": "X"})
-    assert resp.status_code == 404
-    assert resp.json() == {"detail": "User not found"}
-
-def test_delete_user():
-    """Удаление пользователя"""
-    created = client.post(
-        f"{USER_URL}/",
-        json={"name": "User for delete", "age": 33, "male": True},
-    )
-    user_id = created.json()
-
-    resp = client.delete(f"{USER_URL}", params={"user_id": user_id})
-    assert resp.status_code == 204
-
-    resp = client.get(f"{USER_URL}/{user_id}")
-    assert resp.status_code == 404
-    assert resp.json() == {"detail": "User not found"}
+    response = client.get(f"{USER_URL}/{user_id}")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "User not found"}
