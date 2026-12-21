@@ -29,6 +29,17 @@ sess._session = sessionmaker(bind=test_engine, autocommit=False, autoflush=False
 client = TestClient(app)
 USER_URL = "/api/v1/users"
 
+@pytest.fixture(autouse=True)
+def patch_scalar():
+    original_scalar = Session.scalar
+
+    def fixed_scalar(self, statement, *args, **kwargs):
+        return self.scalars(statement, *args, **kwargs).first()
+
+    Session.scalar = fixed_scalar
+    yield
+    Session.scalar = original_scalar
+
 def test_get_existed_user():
     """Получение существующего пользователя"""
     response = client.post(
