@@ -1,23 +1,27 @@
-# tests/test_user.py
+import os
+os.environ.setdefault(...)
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from user_backend.__main__ import app
-from user_backend.db.initdb import initdb
-from user_backend.db.session import engine
+from user_backend.db import session as sess
 from user_backend.models.base import Base
 
+test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+Base.metadata.create_all(test_engine)
+sess.engine = test_engine
+sess._session = sessionmaker(bind=test_engine, autocommit=False, autoflush=False)
+
 client = TestClient(app)
-
 USER_URL = "/api/v1/user"
-
-@pytest.fixture(scope="session", autouse=True)
-def setup_database():
-    """Создаёт таблицы перед тестами и удаляет после."""
-    initdb()
-    yield
-    Base.metadata.drop_all(engine)
-
 
 def test_create_user():
     """Создание пользователя"""
