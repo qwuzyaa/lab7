@@ -17,6 +17,8 @@ from user_backend import models
 from user_backend.db import session as sess
 from user_backend.models.base import Base
 
+from unittest.mock import patch
+
 test_engine = create_engine(
     "sqlite://",
     connect_args={"check_same_thread": False},
@@ -34,11 +36,11 @@ def patch_scalar():
     original_scalar = Session.scalar
 
     def fixed_scalar(self, statement, *args, **kwargs):
-        return self.scalars(statement, *args, **kwargs).first()
+        result = self.execute(statement, *args, **kwargs)
+        return result.scalars().first()
 
-    Session.scalar = fixed_scalar
-    yield
-    Session.scalar = original_scalar
+    with patch.object(Session, "scalar", fixed_scalar):
+        yield
 
 def test_get_existed_user():
     """Получение существующего пользователя"""
