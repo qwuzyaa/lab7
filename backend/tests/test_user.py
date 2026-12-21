@@ -9,15 +9,13 @@ os.environ.setdefault("DB_NAME", "userdb")
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from user_backend.__main__ import app
 from user_backend import models
 from user_backend.db import session as sess
 from user_backend.models.base import Base
-
-from unittest.mock import patch
 
 test_engine = create_engine(
     "sqlite://",
@@ -30,17 +28,6 @@ sess._session = sessionmaker(bind=test_engine, autocommit=False, autoflush=False
 
 client = TestClient(app)
 USER_URL = "/api/v1/users"
-
-@pytest.fixture(autouse=True)
-def patch_scalar():
-    original_scalar = Session.scalar
-
-    def fixed_scalar(self, statement, *args, **kwargs):
-        result = self.execute(statement, *args, **kwargs)
-        return result.scalars().first()
-
-    with patch.object(Session, "scalar", fixed_scalar):
-        yield
 
 def test_get_existed_user():
     """Получение существующего пользователя"""
