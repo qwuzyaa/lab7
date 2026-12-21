@@ -26,7 +26,7 @@ sess.engine = test_engine
 sess._session = sessionmaker(bind=test_engine, autocommit=False, autoflush=False)
 
 client = TestClient(app)
-USER_URL = "/api/v1/user"
+USER_URL = "/api/v1/users"
 
 def test_create_user():
     """Создание пользователя"""
