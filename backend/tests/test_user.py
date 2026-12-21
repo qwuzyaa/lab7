@@ -9,11 +9,11 @@ os.environ.setdefault("DB_NAME", "userdb")
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.pool import StaticPool
 
-from user_backend.__main__ import app  # если файл называется main.py — замени на .main
-from user_backend import models  # регистрирует таблицы в metadata
+from user_backend.main import app
+from user_backend import models
 from user_backend.db import session as sess
 from user_backend.models.base import Base
 
