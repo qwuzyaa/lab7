@@ -12,7 +12,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.pool import StaticPool
 
-from user_backend.main import app
+from user_backend.__main__ import app
 from user_backend import models
 from user_backend.db import session as sess
 from user_backend.models.base import Base
