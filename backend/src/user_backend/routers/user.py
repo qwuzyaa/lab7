@@ -36,7 +36,7 @@ async def get_users():
 
     users = []
     with Database() as db:
-        for user in db.scalars(q):
+        for user in db.scalars(q).all():
             users.append(UserInfo(
                 id=user.id,
                 name=user.name,
