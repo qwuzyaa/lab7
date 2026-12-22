@@ -1,11 +1,3 @@
-import os
-
-os.environ.setdefault("DB_ADDR", "localhost")
-os.environ.setdefault("DB_USER", "user")
-os.environ.setdefault("DB_PASSWORD", "pass")
-os.environ.setdefault("DB_PORT", "5432")
-os.environ.setdefault("DB_NAME", "userdb")
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
